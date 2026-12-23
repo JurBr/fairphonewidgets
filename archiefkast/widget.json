@@ -1,0 +1,28 @@
+{
+ "harness": "2.0",
+ "platform": "android",
+ "name": "Archiefkast",
+ "prompt": "Widget die eruitziet als een klassieke archief ladekast, recht van voren en doorzichtig, in de kleuren van de klok ernaast (goud, zandkleur, zacht roze) en even hoog, met kleine logo's op de tabbladen. Een tik opent de kast met Plak en Aan de slag. Na plakken een toetsenblok met logo's van de categorieën. De links gaan naar een Google Sheet.",
+ "look": {
+  "level": 3,
+  "style": "See-through cabinet",
+  "manner": true,
+  "idea": "The door to their own link archive",
+  "hero": "A see-through filing cabinet from the front, three open drawers with ten small logos",
+  "archetype": "tiles",
+  "palette": "the photo of their own wallpaper, sand pink rim, gold grips, dark brown lines",
+  "type": "Default SemiBold"
+ },
+ "hosts": [
+  "raw.githubusercontent.com",
+  "docs.google.com"
+ ],
+ "connector": null,
+ "updates": [],
+ "input": {
+  "action": "add",
+  "hint": "Plak een of meer links",
+  "sample": "https://example.com/a-long-read",
+  "share": true
+ }
+}
