@@ -1,8 +1,9 @@
-// Archiefkast: a see-through filing cabinet on the person's own wallpaper. A tap opens it: paste a link, pick a drawer.
-// Each link goes to a Google Form that belongs to the person's own sheet, and stays on the phone for quick opening.
+// Archiefkast: a see-through filing cabinet on the person's own wallpaper. A tap opens it: collect links, pick a drawer.
+// Each link goes to a Google Form that belongs to the person's own sheet. Every drawer has its own tab in that sheet.
 const M = Modifier;
 const FORM = { id: "FORM_ID", field: "entry.0" };                  // the form of the sheet, and its one question
 const SHEET = "https://docs.google.com/spreadsheets/d/SHEET_ID/edit";
+const tab = d => SHEET + "?gid=" + (101 + d) + "#gid=" + (101 + d);   // the tabs of the ten drawers have the ids 101 to 110
 // The piece of wallpaper behind this widget, top right on a 1116 x 2484 screen. Only trees, never the whole photo.
 const PHOTO = "https://raw.githubusercontent.com/JurBr/fairphonewidgets/main/archiefkast/bos_achter_kast.jpg";
 const DRAWERS = ["Werk", "Voetbal", "Muziek maken", "Hobbyprojecten", "Eten", "Activiteiten", "Consumeren", "Nieuws", "Weetjes", "Overig"];
@@ -59,7 +60,6 @@ const cabinet = (w, h) => Canvas(M.size(w, h), { viewport: VIEW }, d => {
 const picture = (n, size) => Canvas(M.size(n === 9 ? size * 1.5 : size, size), { viewport: [n === 9 ? 72 : 48, 48] }, d => d.drawPath({ path: Path(logo(n)), color: INK, ...line(size / 13) }));
 const say = (text, size, color = INK, m = M, more) => Text(text, m, { fontSize: size, color, fontWeight: FontWeight.SemiBold, letterSpacing: 0, maxLines: 1, overflow: TextOverflow.Ellipsis, ...more });
 const middle = { verticalAlignment: Alignment.CenterVertically };
-const icon = (name, says, onClick, wide = 36) => Box(M.size(wide, 36).clip(CircleShape).background(SAND).clickable(onClick), { contentAlignment: Alignment.Center }, Icon(name, M.size(18), { tint: INK, bold: true, contentDescription: says }));
 
 // Reading what was pasted or shared: every web address in it, cleaned of tracking.
 const JUNK = /^(utm_[^=]*|fbclid|gclid|igsh|igshid|trk|rcm|si)(=|$)/i;
@@ -71,8 +71,6 @@ const read = text => [...new Set(text.replace(/([^\s/=])(?=https?:\/\/)/gi, "$1 
 const site = url => url.slice(8).split(/[/?#]/)[0].replace(/^(www|m)\./, "");
 const KNOWN = [[/^instagram\.com\/([^/]+\/)?reels?\//, "Instagram reel"], [/^instagram\.com\/stories\//, "Instagram verhaal"], [/^instagram\.com\/([^/]+\/)?p\//, "Instagram bericht"], [/^(youtu\.be\/|youtube\.com\/(watch|shorts))/, "YouTube video"], [/^lnkd\.in\/|^linkedin\.com\/(posts|feed)/, "LinkedIn bericht"], [/tiktok\.com\//, "TikTok video"], [/^open\.spotify\.com\//, "Spotify"]];
 const plain = url => KNOWN.find(([test]) => test.test(url.slice(8).replace(/^(www|m)\./, "")))?.[1] ?? site(url);
-// The id of a link holds the time at which it was saved.
-const saved = (ctx, one) => new Intl.DateTimeFormat("nl-NL", { timeZone: ctx.timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(parseInt(one.id.slice(1, -2), 36)).replace(",", "").replace(".", "");
 const title = url => {
   const part = url.slice(8).split(/[?#]/)[0].split("/").slice(1).map(p => p.replace(/-(activity|share|ugcPost)-.*$/, "").replace(/^[^_]+_(?=.*-)/, "").replace(/\.html?$/, "")).filter(p => (p.match(/-/g) ?? []).length > 1 && /[a-z]{3}/i.test(p)).sort((a, b) => b.length - a.length)[0];
   if (!part) return plain(url);
@@ -80,78 +78,92 @@ const title = url => {
   return words ? words[0].toUpperCase() + words.slice(1, 90) : plain(url);
 };
 const short = (text, n) => { let out = ""; for (const w of text.split(" ")) { if (out && (out + " " + w).length > n) break; out += (out ? " " : "") + w; } return out.length < text.length ? out.replace(/( (in|de|het|een|van|op|the|a|of|and|en|to|voor|met|over|for|with|is))+$/i, "") : out; };   // whole words, no dots
-const touch = (ctx, view) => { ctx.state.view = view; ctx.state.until = ctx.now + WAIT; };
+// The cabinet closes by itself: soon after a look, much later while the person is still collecting links.
+const touch = (ctx, view) => { ctx.state.view = view; ctx.state.until = ctx.now + (ctx.state.queue.length ? 2 * 3600e3 : 30e3); };
 const send = async (ctx, few) => {
-  for (const one of ctx.state.items.filter(i => !i.sent).slice(0, few)) {
+  await Promise.all(ctx.state.items.filter(i => !i.sent).slice(0, few).map(async one => {
     try {
-      const r = await fetch("https://docs.google.com/forms/d/e/" + FORM.id + "/formResponse", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: FORM.field + "=" + encodeURIComponent(DRAWERS[one.d] + " | " + one.url + " | " + one.id) });
-      if (!r.ok) return;
-      one.sent = true;
-    } catch (e) { return; }   // it stays in the list, and goes along with the next one
-  }
+      const r = await fetch("https://docs.google.com/forms/d/e/" + FORM.id + "/formResponse", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: FORM.field + "=" + encodeURIComponent([DRAWERS[one.d], one.url, one.id, ...(one.g ? [one.g] : [])].join(" | ")) });
+      one.sent = r.ok;
+    } catch (e) { one.sent = false; }   // it waits here, and goes along with the next tap
+  }));
+  ctx.state.items = ctx.state.items.filter(i => !i.sent);
 };
 
 widget = {
-  initialState: { view: "kast", until: 0, queue: [], items: [], next: 0 },
+  initialState: { view: "kast", until: 0, queue: [], items: [], next: 0, group: "" },
   timeline: ctx => ctx.state.view !== "kast" && ctx.state.until > ctx.now ? [{ at: ctx.state.until, state: { view: "kast" } }] : [],
   actions: {
-    show(ctx, a) { touch(ctx, a.view === "menu" && ctx.state.queue.length ? "kies" : a.view); },
+    async show(ctx, a) {
+      touch(ctx, a.view === "menu" && ctx.state.queue.length ? "meer" : a.view);
+      await send(ctx, 8);
+    },
+    // Links to collect, or, from the button Groeperen, the name that ties them together.
     add(ctx, a) {
-      const found = read(a.text), s = ctx.state;
+      const found = read(a.text), s = ctx.state, name = a.text.replace(/[|\s]+/g, " ").trim().slice(0, 60);
+      if (!found.length && a.group && name && s.queue.length > 1) { s.group = name; return touch(ctx, "kies"); }
       if (!found.length) throw new Error("Geen link gevonden");
       if (s.queue.length + found.length > 30) throw new Error("Vol");
       s.queue = [...s.queue, ...found.filter(u => !s.queue.includes(u))];
-      touch(ctx, "kies");
+      touch(ctx, "meer");
     },
     async file(ctx, a) {
-      const s = ctx.state, [url, ...rest] = s.queue;
-      if (!url) return touch(ctx, "kast");
-      s.next = (s.next + 1) % 1296;
-      const id = "w" + ctx.now.toString(36) + s.next.toString(36).padStart(2, "0"), all = [{ id, url, d: a.d, sent: false }, ...s.items];
-      s.items = all.filter((one, i) => i < KEEP || !one.sent);   // older ones are safe in the sheet
-      s.queue = rest;
-      touch(ctx, rest.length ? "kies" : "kast");
-      await send(ctx, 3);
+      const s = ctx.state, many = s.group ? s.queue.length : 1, now = s.queue.slice(0, many);
+      if (!now.length) return touch(ctx, "kast");
+      for (const url of now) {
+        s.next = (s.next + 1) % 1296;
+        s.items = [...s.items, { id: "w" + ctx.now.toString(36) + s.next.toString(36).padStart(2, "0"), url, d: a.d, g: s.group, sent: false }];
+      }
+      s.queue = s.queue.slice(many);
+      s.group = "";
+      touch(ctx, s.queue.length ? "kies" : "kast");
+      await send(ctx, 8);
     },
-    skip(ctx) { ctx.state.queue = ctx.state.queue.slice(1); touch(ctx, ctx.state.queue.length ? "kies" : "menu"); },
-    async retry(ctx) { touch(ctx, "lijst"); await send(ctx, 6); },
+    skip(ctx, a) {
+      const s = ctx.state;
+      if (s.group) s.group = "";
+      else s.queue = a?.last ? s.queue.slice(0, -1) : s.queue.slice(1);
+      touch(ctx, s.queue.length ? (a?.last || s.view !== "kies" ? "meer" : "kies") : "menu");
+    },
+    async retry(ctx) { touch(ctx, "open"); await send(ctx, 8); },
   },
   render(ctx) {
     const s = ctx.state, W = ctx.width, H = ctx.height, big = ctx.fontScale, small = ctx.size === "small", side = ctx.size === "wide" || ctx.size === "large";
+    const view = ctx.now >= s.until ? "kast" : s.view, n = s.queue.length, waiting = s.items.filter(i => !i.sent).length;
     const room = small ? [W, H] : side ? [W * 0.42, H] : [W, H * 0.45], cw = Math.floor(Math.min(room[0] - 20, (room[1] - 18) * SHARE)), kast = cabinet(cw, Math.floor(cw / SHARE));
-    const fits = Math.abs(W / H - 498 / 720) < 0.03;
-    const PW = side ? W * 0.58 : W, PLATES = 130, PH = ctx.size === "large" ? H - PLATES : side || small ? H : H * 0.55;
-    const plate = (m, label, size, onClick, fill) => Box(m.fillMaxWidth().clip(RoundedCornerShape(16)).background(fill).border(1.5, INK, RoundedCornerShape(16)).clickable(onClick).padding({ horizontal: 8 }), { contentAlignment: Alignment.Center }, say(label, size));
-    const menu = () => Column(M.fillMaxSize().padding(12), { verticalArrangement: Arrangement.spacedBy(8) },
-      plate(M.weight(1.4), "Plak", PH < 130 || ctx.size === "large" ? 20 : 28, action("add"), K.bar), plate(M.weight(1), "Aan de slag", 15, action("show", { view: "lijst" }), SAND),
-      small ? plate(M.height(36), "Sluit", 15, action("show", { view: "kast" }), SAND) : null);
-    const pick = () => {
-      const url = s.queue[0] ?? "", cols = H >= 160 && W < 250 ? 3 : 5, lines = cols === 3 ? 4 : 2, flat = H < (cols === 3 ? 190 : 130), gap = flat ? 4 : 6;
-      const key = n => Box(M.weight(1).fillMaxHeight().clip(RoundedCornerShape(12)).background(SAND).border(1.5, INK, RoundedCornerShape(12)).clickable(action("file", { d: n })).semantics({ contentDescription: DRAWERS[n] }), { contentAlignment: Alignment.Center }, picture(n, Math.floor(Math.min(40, (H - (flat ? 28 : 74)) / lines - 10, (W - 44) / cols / (n === 9 ? 1.7 : 1.2)))));
-      const drop = m => Box(m.clip(CircleShape).background(SAND).clickable(action("skip")), { contentAlignment: Alignment.Center }, Icon("x", M.size(18), { tint: INK, bold: true, contentDescription: "Weg, " + site(url) }));
-      const grid = cols === 3 ? [[0, 1, 2], [3, 4, 5], [6, 7, 8]].map(r => r.map(key)).concat([[Box(M.weight(1).fillMaxHeight(), { contentAlignment: Alignment.Center }, drop(M.size(32))), key(9), Spacer(M.weight(1))]]) : [[0, 1, 2, 3, 4].map(key), [5, 6, 7, 8, 9].map(key)];
+    const fits = Math.abs(W / H - 498 / 720) < 0.03, PH = side || small ? H : H * 0.55;
+    const plate = (m, label, size, onClick, fill) => Box(m.clip(RoundedCornerShape(16)).background(fill).border(1.5, INK, RoundedCornerShape(16)).clickable(onClick).padding({ horizontal: 6 }), { contentAlignment: Alignment.Center }, say(label, size));
+    const round = (m, name, says, onClick) => Box(m.clip(CircleShape).background(SAND).clickable(onClick), { contentAlignment: Alignment.Center }, Icon(name, M.size(18), { tint: INK, bold: true, contentDescription: says }));
+    const pill = (text, extra) => Row(M.weight(1).background(SAND, RoundedCornerShape(10)).padding({ horizontal: 10, vertical: 6 }), middle, say(text, 13, INK, M.weight(1)), extra ? say(extra, 13) : null);
+    const wide = M.weight(1).fillMaxWidth(), high = M.weight(1).fillMaxHeight(), space = { horizontalArrangement: Arrangement.spacedBy(8) };
+    // After a paste the same places hold: another link, go on, and tie several together under one name.
+    const menu = () => {
+      const got = n > 0 && view === "meer", last = PH >= 150, away = round(M.size(36), "x", "Laatste link weg", action("skip", { last: true }));
+      const on = m => plate(m, W < 150 || !last ? "Verder" : "Verder met " + n, 15, action("show", { view: "kies" }), K.bar);
+      return Column(M.fillMaxSize().padding(last ? 12 : 8), { verticalArrangement: Arrangement.spacedBy(last ? 8 : 6) },
+        plate(M.weight(last ? 1.4 : 1).fillMaxWidth(), got ? "Nog een link" : "Plak", got ? 15 : PH < 130 ? 20 : 28, action("add"), got ? SAND : K.bar),
+        !got ? plate(wide, "Aan de slag", 15, action("show", { view: "open" }), SAND) : last ? on(wide) : Row(wide, space, on(high), away),
+        !last ? null : got ? Row(M.fillMaxWidth().height(36), space, n > 1 ? plate(high, (side ? W * 0.58 : W) < 160 ? "Groep" : "Groeperen", 15, action("add", { group: true }), SAND) : Spacer(high), away)
+          : small ? plate(M.height(36).fillMaxWidth(), "Sluit", 15, action("show", { view: "kast" }), SAND) : Spacer(M.height(36)));
+    };
+    // The keypad: with links in hand a key files them, else it opens the tab of that drawer.
+    const pad = () => {
+      const filing = n > 0, url = s.queue[0] ?? "", cols = H >= 160 && W < 250 ? 3 : 5, lines = cols === 3 ? 4 : 2, flat = H < (cols === 3 ? 190 : 130), gap = flat ? 4 : 6;
+      const key = d => Box(high.clip(RoundedCornerShape(12)).background(SAND).border(1.5, INK, RoundedCornerShape(12)).clickable(filing ? action("file", { d }) : openUrl(tab(d))).semantics({ contentDescription: DRAWERS[d] }), { contentAlignment: Alignment.Center }, picture(d, Math.floor(Math.min(40, (H - (flat ? 28 : 74)) / lines - 10, (W - 44) / cols / (d === 9 ? 1.7 : 1.2)))));
+      const back = filing ? round(M.size(32), "x", s.group ? "Groep opheffen" : "Weg, " + site(url), action("skip")) : round(M.size(32), "caretLeft", "Terug", action("skip"));
+      const again = !filing && waiting ? round(M.size(32), "arrowClockwise", "Verstuur " + waiting + " wachtende links", action("retry")) : null, corner = c => Box(high, { contentAlignment: Alignment.Center }, c);
+      const count = filing && n > 1 ? (s.group ? " " + n : " +" + (n - 1)) : null, fit = (W - (cols === 5 ? 100 : 40) - (count ? 24 : 0)) / 7.6 / big;
+      const grid = cols === 3 ? [[0, 1, 2], [3, 4, 5], [6, 7, 8]].map(r => r.map(key)).concat([[corner(back), key(9), corner(again)]]) : [[0, 1, 2, 3, 4].map(key), [5, 6, 7, 8, 9].map(key)];
       return Column(M.fillMaxSize().padding(flat ? 8 : 10), { verticalArrangement: Arrangement.spacedBy(gap) },
-        flat ? null : Row(M.fillMaxWidth().height(32), { ...middle, horizontalArrangement: Arrangement.spacedBy(8) },
-          Row(M.weight(1).background(SAND, RoundedCornerShape(10)).padding({ horizontal: 10, vertical: 6 }), middle, say(short(title(url), (W - (cols === 5 ? 100 : 40) - (s.queue.length > 1 ? 24 : 0)) / 7.6 / big), 13, INK, M.weight(1)), s.queue.length > 1 ? say(" +" + (s.queue.length - 1), 13) : null),
-          cols === 5 ? drop(M.size(32)) : null),
-        ...grid.map(r => Row(M.weight(1).fillMaxWidth(), { horizontalArrangement: Arrangement.spacedBy(gap) }, ...r)));
+        flat ? null : Row(M.fillMaxWidth().height(32), { ...middle, ...space }, pill(filing ? short(s.group || title(url), fit) : "Welke la?", count), cols === 5 ? again : null, cols === 5 ? back : null),
+        ...grid.map(r => Row(wide, { horizontalArrangement: Arrangement.spacedBy(gap) }, ...r)));
     };
-    const list = () => {
-      const tight = PW < 150 ? 32 : 36;
-      const waiting = s.items.filter(i => !i.sent).length, k = Math.max(1, Math.floor((PH - 76) / (54 * big)));
-      const row = one => Row(M.fillMaxWidth().fillParentMaxHeight(1 / k).clickable(openUrl(one.url)), { ...middle, horizontalArrangement: Arrangement.spacedBy(8) },
-        PW < 150 ? null : Box(M.width(26), { contentAlignment: Alignment.Center }, picture(one.d, one.d === 9 ? 16 : 20)), Column(M.weight(1), say(short(title(one.url), (PW - (PW < 150 ? 40 : 76)) / 7.6 / big * (PH < 130 ? 1 : 1.7)), 13, INK, M, { maxLines: PH < 130 ? 1 : 2 }), PH < 130 ? null : say(one.sent ? saved(ctx, one) : "Wacht", 13, SOFT, M, { fontWeight: FontWeight.Normal })));
-      return Column(M.fillMaxSize().padding(10), { verticalArrangement: Arrangement.spacedBy(6) },
-        Row(M.fillMaxWidth().height(36), { ...middle, horizontalArrangement: Arrangement.spacedBy(PW < 150 ? 3 : 6) }, ctx.size === "large" ? null : icon("caretLeft", "Terug", action("show", { view: "menu" }), tight), Spacer(M.weight(1)),
-          waiting ? icon("arrowClockwise", "Verstuur " + waiting, action("retry"), tight) : null,
-          PW < 175 ? icon("spreadsheet", "Open het blad", openUrl(SHEET), tight) : Row(M.height(36).background(SAND, CircleShape).clip(CircleShape).clickable(openUrl(SHEET)).padding({ horizontal: 12 }), middle, say("Blad", 15))),
-        Box(M.weight(1).fillMaxWidth().background(SAND, RoundedCornerShape(14)).padding({ horizontal: 8, vertical: PH < 130 ? 0 : 4 }), { contentAlignment: Alignment.Center },
-          s.items.length ? LazyColumn(M.fillMaxSize(), items(s.items, { key: one => one.id }, row)) : say("Nog leeg", 15, SOFT)));
-    };
-    const picking = s.view === "kies" && s.queue.length > 0;
-    const panel = ctx.size === "large" ? Column(M.fillMaxSize(), Box(M.height(PLATES), menu()), Box(M.weight(1), list())) : s.view === "lijst" || (!small && s.view === "kast" && s.items.length > 0 && PH >= 190) ? list() : menu();
-    const door = m => Box(m.clickable(action("show", { view: "menu" })).semantics({ contentDescription: s.queue.length ? "Archiefkast, " + s.queue.length + " nog indelen" : "Archiefkast openen" }), { contentAlignment: Alignment.Center }, kast);
-    const body = picking ? pick() : small ? (s.view === "kast" ? door(M.fillMaxSize()) : panel) : side ? Row(M.fillMaxSize(), door(M.width(room[0]).fillMaxHeight()), Box(M.weight(1).fillMaxHeight(), panel)) : Column(M.fillMaxSize(), door(M.fillMaxWidth().height(room[1])), Box(M.weight(1).fillMaxWidth(), panel));
+    const note = n ? n + (n > 1 ? " links" : " link") : waiting ? waiting + " wacht" : null;
+    const door = m => Box(m.clickable(action("show", { view: "menu" })).semantics({ contentDescription: "Archiefkast openen" }), { contentAlignment: Alignment.Center }, kast,
+      note ? Box(M.align(Alignment.BottomCenter).padding({ bottom: 10 }).background(SAND, CircleShape).padding({ horizontal: 10, vertical: 4 }), say(note, 13)) : null);
+    const body = (n && view === "kies") || (!n && view === "open") ? pad()
+      : small ? (view === "kast" ? door(M.fillMaxSize()) : menu())
+      : side ? Row(M.fillMaxSize(), door(M.width(room[0]).fillMaxHeight()), Box(M.weight(1).fillMaxHeight(), menu())) : Column(M.fillMaxSize(), door(M.fillMaxWidth().height(room[1])), Box(wide, menu()));
     return Surface({ color: "#3F5A22", contentColor: INK }, Box(M.fillMaxSize(), Image(PHOTO, M.matchParentSize(), { contentScale: fits ? ContentScale.FillBounds : ContentScale.Crop }), body));
   },
 };

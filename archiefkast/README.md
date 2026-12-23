@@ -10,7 +10,8 @@ Zo gebruik je hem zelf:
 
 1. Maak een Google Sheet en kies Extra, Nieuw formulier maken. Geef het formulier één vraag met het type Kort antwoord en publiceer het voor iedereen met de link.
 2. Vul bovenaan in `widget.js` bij `FORM` het adres en het vraagnummer van je formulier in, en bij `SHEET` het adres van je blad.
-3. Pas `PHOTO` aan voor je eigen achtergrond.
+3. Maak in je blad een tabblad per categorie. Elk logo onder Aan de slag opent zo een tabblad: zet in `tab` de nummers die achter `gid=` in het adres van jouw tabbladen staan.
+4. Pas `PHOTO` aan voor je eigen achtergrond.
 
 Zet het adres van je eigen formulier en blad niet in een openbare repository: wie het formulier kent, kan er regels aan toevoegen.
 

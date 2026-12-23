@@ -2,7 +2,7 @@
  "harness": "2.0",
  "platform": "android",
  "name": "Archiefkast",
- "prompt": "Widget die eruitziet als een klassieke archief ladekast, recht van voren en doorzichtig, in de kleuren van de klok ernaast (goud, zandkleur, zacht roze) en even hoog, met kleine logo's op de tabbladen. Een tik opent de kast met Plak en Aan de slag. Na plakken een toetsenblok met logo's van de categorieën. De links gaan naar een Google Sheet.",
+ "prompt": "Widget die eruitziet als een klassieke archief ladekast, recht van voren en doorzichtig, in de kleuren van de klok ernaast (goud, zandkleur, zacht roze) en even hoog, met kleine logo's op de tabbladen. Een tik opent de kast met Plak en Aan de slag. Na plakken een toetsenblok met logo's van de categorieën. De links gaan naar een Google Sheet. Change: na plakken kiezen tussen verder, nog een link of groeperen onder een naam; Aan de slag toont het toetsenblok en elk logo opent het tabblad van die categorie; de widget gaat vanzelf terug naar de kast, behalve tijdens het verzamelen van links.",
  "look": {
   "level": 3,
   "style": "See-through cabinet",
@@ -18,10 +18,16 @@
   "docs.google.com"
  ],
  "connector": null,
- "updates": [],
+ "updates": [
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 5
+  }
+ ],
  "input": {
   "action": "add",
-  "hint": "Plak een of meer links",
+  "hint": "Links, of de naam van je groep",
   "sample": "https://example.com/a-long-read",
   "share": true
  }
