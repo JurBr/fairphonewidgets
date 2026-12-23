@@ -69,11 +69,15 @@ const read = text => [...new Set(text.replace(/([^\s/=])(?=https?:\/\/)/gi, "$1 
   return (base + (rest ? "?" + rest : "") + (hash ?? "")).replace(/\|/g, "%7C");
 }))];
 const site = url => url.slice(8).split(/[/?#]/)[0].replace(/^(www|m)\./, "");
+const KNOWN = [[/^instagram\.com\/([^/]+\/)?reels?\//, "Instagram reel"], [/^instagram\.com\/stories\//, "Instagram verhaal"], [/^instagram\.com\/([^/]+\/)?p\//, "Instagram bericht"], [/^(youtu\.be\/|youtube\.com\/(watch|shorts))/, "YouTube video"], [/^lnkd\.in\/|^linkedin\.com\/(posts|feed)/, "LinkedIn bericht"], [/tiktok\.com\//, "TikTok video"], [/^open\.spotify\.com\//, "Spotify"]];
+const plain = url => KNOWN.find(([test]) => test.test(url.slice(8).replace(/^(www|m)\./, "")))?.[1] ?? site(url);
+// The id of a link holds the time at which it was saved.
+const saved = (ctx, one) => new Intl.DateTimeFormat("nl-NL", { timeZone: ctx.timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(parseInt(one.id.slice(1, -2), 36)).replace(",", "").replace(".", "");
 const title = url => {
   const part = url.slice(8).split(/[?#]/)[0].split("/").slice(1).map(p => p.replace(/-(activity|share|ugcPost)-.*$/, "").replace(/^[^_]+_(?=.*-)/, "").replace(/\.html?$/, "")).filter(p => (p.match(/-/g) ?? []).length > 1 && /[a-z]{3}/i.test(p)).sort((a, b) => b.length - a.length)[0];
-  if (!part) return site(url);
+  if (!part) return plain(url);
   const words = part.replace(/~.*$/, "").replace(/[-_]+/g, " ").replace(/^\d+ | \d{4,}$/g, "").trim();
-  return words ? words[0].toUpperCase() + words.slice(1, 90) : site(url);
+  return words ? words[0].toUpperCase() + words.slice(1, 90) : plain(url);
 };
 const short = (text, n) => { let out = ""; for (const w of text.split(" ")) { if (out && (out + " " + w).length > n) break; out += (out ? " " : "") + w; } return out.length < text.length ? out.replace(/( (in|de|het|een|van|op|the|a|of|and|en|to|voor|met|over|for|with|is))+$/i, "") : out; };   // whole words, no dots
 const touch = (ctx, view) => { ctx.state.view = view; ctx.state.until = ctx.now + WAIT; };
@@ -136,7 +140,7 @@ widget = {
       const tight = PW < 150 ? 32 : 36;
       const waiting = s.items.filter(i => !i.sent).length, k = Math.max(1, Math.floor((PH - 76) / (54 * big)));
       const row = one => Row(M.fillMaxWidth().fillParentMaxHeight(1 / k).clickable(openUrl(one.url)), { ...middle, horizontalArrangement: Arrangement.spacedBy(8) },
-        PW < 150 ? null : Box(M.width(26), { contentAlignment: Alignment.Center }, picture(one.d, one.d === 9 ? 16 : 20)), Column(M.weight(1), say(short(title(one.url), (PW - (PW < 150 ? 40 : 76)) / 7.6 / big * (PH < 130 ? 1 : 1.7)), 13, INK, M, { maxLines: PH < 130 ? 1 : 2 }), PH < 130 ? null : say(one.sent ? (title(one.url) === site(one.url) ? DRAWERS[one.d] : site(one.url)) : "Wacht", 13, SOFT, M, { fontWeight: FontWeight.Normal })));
+        PW < 150 ? null : Box(M.width(26), { contentAlignment: Alignment.Center }, picture(one.d, one.d === 9 ? 16 : 20)), Column(M.weight(1), say(short(title(one.url), (PW - (PW < 150 ? 40 : 76)) / 7.6 / big * (PH < 130 ? 1 : 1.7)), 13, INK, M, { maxLines: PH < 130 ? 1 : 2 }), PH < 130 ? null : say(one.sent ? saved(ctx, one) : "Wacht", 13, SOFT, M, { fontWeight: FontWeight.Normal })));
       return Column(M.fillMaxSize().padding(10), { verticalArrangement: Arrangement.spacedBy(6) },
         Row(M.fillMaxWidth().height(36), { ...middle, horizontalArrangement: Arrangement.spacedBy(PW < 150 ? 3 : 6) }, ctx.size === "large" ? null : icon("caretLeft", "Terug", action("show", { view: "menu" }), tight), Spacer(M.weight(1)),
           waiting ? icon("arrowClockwise", "Verstuur " + waiting, action("retry"), tight) : null,
