@@ -1,0 +1,26 @@
+{
+  "harness": "2.0",
+  "platform": "android",
+  "name": "Zandklok",
+  "look": {
+    "level": 3,
+    "style": "Pebble and digits",
+    "manner": true,
+    "idea": "The time on their own wall clock",
+    "hero": "The pebble shape of their clock with its two gold hands, on their own wood",
+    "archetype": "picture",
+    "palette": "the photo of their own wallpaper, also on the dial, sand rim, light gold bars and hands",
+    "type": "no text"
+  },
+  "hosts": [
+    "raw.githubusercontent.com"
+  ],
+  "connector": null,
+  "updates": [
+    {
+      "kind": "clock",
+      "origin": "inferred",
+      "every": 1
+    }
+  ]
+}
