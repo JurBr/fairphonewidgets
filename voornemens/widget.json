@@ -1,0 +1,37 @@
+{
+ "platform": "android",
+ "name": "Voornemens 2027",
+ "prompt": "Een widget van 4 vakjes breed en 1 hoog met vier kleine zandklokken voor mijn goede voornemens, met dezelfde achtergrond als mijn telefoon. 2027 kilometer fietsen, 20.270 minuten muziek, 2027 downloads van mijn app, en een gemiddeld cijfer voor mijn werk. Het witte streepje laat zien waar ik die dag zou moeten zijn. Muziek met start en stop en achteraf te corrigeren, de app met plus 1 per tik.",
+ "look": {
+  "level": 3,
+  "style": "Four pebble clocks",
+  "manner": true,
+  "idea": "How far each goal is against today",
+  "hero": "Four small sand clocks, a gold hand for progress and a white hand for today",
+  "archetype": "tiles",
+  "palette": "their own wallpaper, sand pink rims, gold hands, dark brown lines",
+  "type": "Default Bold"
+ },
+ "hosts": [
+  "raw.githubusercontent.com"
+ ],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 1440
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": "second"
+  }
+ ],
+ "input": {
+  "action": "typ",
+  "hint": "Bijv. 7,5 erbij, -30 eraf of =812",
+  "sample": "7,5"
+ },
+ "harness": "2.0"
+}
