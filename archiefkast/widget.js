@@ -1,9 +1,9 @@
-// Archiefkast: a see-through filing cabinet on the person's own wallpaper. A tap opens it: collect links, pick a drawer.
+// Archiefkast: a see-through filing cabinet on the person's own wallpaper. A tap opens it: pick a drawer, paste the link, done.
 // Each link goes to a Google Form that belongs to the person's own sheet. Every drawer has its own tab in that sheet.
 const M = Modifier;
 const FORM = { id: "FORM_ID", field: "entry.0" };                  // the form of the sheet, and its one question
 const SHEET = "https://docs.google.com/spreadsheets/d/SHEET_ID/edit";
-const tab = d => SHEET + "?gid=" + (101 + d) + "#gid=" + (101 + d);   // the tabs of the ten drawers have the ids 101 to 110
+const START = SHEET + "?gid=111#gid=111";   // the tab Overzicht: every link, the newest first
 // The piece of wallpaper behind this widget, top right on a 1116 x 2484 screen. Only trees, never the whole photo.
 const PHOTO = "https://raw.githubusercontent.com/JurBr/fairphonewidgets/main/archiefkast/bos_achter_kast.jpg";
 const DRAWERS = ["Werk", "Voetbal", "Muziek maken", "Hobbyprojecten", "Eten", "Activiteiten", "Consumeren", "Nieuws", "Weetjes", "Overig"];
@@ -36,7 +36,7 @@ const TABS = LOGOS.map((row, i) => row.map((_, n) => {
   return `M${x} ${y + 70}V${y + 8}Q${x} ${y} ${x + 8} ${y}H${x + w - 14}Q${x + w - 6} ${y} ${x + w - 6} ${y + 8}V${y + 70}`;
 }).join(""));
 const spot = (i, n) => { const w = 272 / LOGOS[i].length; return [56 + n * w + (w - 6) / 2, Y[i] + 47]; };
-const SAND = "#F4E2D0", INK = K.under, SOFT = "#6A5537", WAIT = 180000, KEEP = 60;
+const SAND = "#F4E2D0", INK = K.under;
 const logo = n => LOGOS[Math.min(2, Math.floor(n / 3))][n < 9 ? n % 3 : 3];
 const line = width => ({ style: Stroke({ width: Math.round(Math.max(0.7, width) * 10) / 10, cap: StrokeCap.Round, join: StrokeJoin.Round }) });
 
@@ -78,12 +78,18 @@ const title = url => {
   return words ? words[0].toUpperCase() + words.slice(1, 90) : plain(url);
 };
 const short = (text, n) => { let out = ""; for (const w of text.split(" ")) { if (out && (out + " " + w).length > n) break; out += (out ? " " : "") + w; } return out.length < text.length ? out.replace(/( (in|de|het|een|van|op|the|a|of|and|en|to|voor|met|over|for|with|is))+$/i, "") : out; };   // whole words, no dots
-// The cabinet closes by itself: soon after a look, much later while the person is still collecting links.
+// The cabinet closes by itself: soon after a look, much later while a shared link waits for its drawer.
 const touch = (ctx, view) => { ctx.state.view = view; ctx.state.until = ctx.now + (ctx.state.queue.length ? 2 * 3600e3 : 30e3); };
+const file = (s, now, urls, d) => {
+  for (const url of urls) {
+    s.next = (s.next + 1) % 1296;
+    s.items = [...s.items, { id: "w" + now.toString(36) + s.next.toString(36).padStart(2, "0"), url, d, sent: false }];
+  }
+};
 const send = async (ctx, few) => {
   await Promise.all(ctx.state.items.filter(i => !i.sent).slice(0, few).map(async one => {
     try {
-      const r = await fetch("https://docs.google.com/forms/d/e/" + FORM.id + "/formResponse", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: FORM.field + "=" + encodeURIComponent([DRAWERS[one.d], one.url, one.id, ...(one.g ? [one.g] : [])].join(" | ")) });
+      const r = await fetch("https://docs.google.com/forms/d/e/" + FORM.id + "/formResponse", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: FORM.field + "=" + encodeURIComponent([DRAWERS[one.d], one.url, one.id].join(" | ")) });
       one.sent = r.ok;
     } catch (e) { one.sent = false; }   // it waits here, and goes along with the next tap
   }));
@@ -91,79 +97,60 @@ const send = async (ctx, few) => {
 };
 
 widget = {
-  initialState: { view: "kast", until: 0, queue: [], items: [], next: 0, group: "" },
+  initialState: { view: "kast", until: 0, queue: [], items: [], next: 0, last: null },
   timeline: ctx => ctx.state.view !== "kast" && ctx.state.until > ctx.now ? [{ at: ctx.state.until, state: { view: "kast" } }] : [],
   actions: {
-    async show(ctx, a) {
-      touch(ctx, a.view === "menu" && ctx.state.queue.length ? "meer" : a.view);
-      await send(ctx, 8);
-    },
-    // Links to collect, or, from the button Groeperen, the name that ties them together.
-    add(ctx, a) {
-      const found = read(a.text), s = ctx.state, name = a.text.replace(/[|\s]+/g, " ").trim().slice(0, 60);
-      if (!found.length && a.group && name && s.queue.length > 1) { s.group = name; return touch(ctx, "kies"); }
+    async show(ctx) { touch(ctx, "kies"); await send(ctx, 8); },
+    // From a drawer the pasted link goes straight in. From another app's share menu it waits for a drawer.
+    async add(ctx, a) {
+      const found = read(a.text), s = ctx.state;
       if (!found.length) throw new Error("Geen link gevonden");
-      if (s.queue.length + found.length > 30) throw new Error("Vol");
-      s.queue = [...s.queue, ...found.filter(u => !s.queue.includes(u))];
-      touch(ctx, "meer");
-    },
-    async file(ctx, a) {
-      const s = ctx.state, many = s.group ? s.queue.length : 1, now = s.queue.slice(0, many);
-      if (!now.length) return touch(ctx, "kast");
-      for (const url of now) {
-        s.next = (s.next + 1) % 1296;
-        s.items = [...s.items, { id: "w" + ctx.now.toString(36) + s.next.toString(36).padStart(2, "0"), url, d: a.d, g: s.group, sent: false }];
+      if (s.queue.length + s.items.length + found.length > 30) throw new Error("Vol");
+      if (a.d == null) {
+        s.queue = [...s.queue, ...found.filter(u => !s.queue.includes(u))];
+        return touch(ctx, "kies");
       }
-      s.queue = s.queue.slice(many);
-      s.group = "";
-      touch(ctx, s.queue.length ? "kies" : "kast");
+      file(s, ctx.now, found, a.d);
+      s.last = a.d;
+      touch(ctx, "klaar");
       await send(ctx, 8);
     },
-    skip(ctx, a) {
+    async put(ctx, a) {
       const s = ctx.state;
-      if (s.group) s.group = "";
-      else s.queue = a?.last ? s.queue.slice(0, -1) : s.queue.slice(1);
-      touch(ctx, s.queue.length ? (a?.last || s.view !== "kies" ? "meer" : "kies") : "menu");
+      file(s, ctx.now, s.queue.slice(0, 1), a.d);
+      s.queue = s.queue.slice(1);
+      s.last = a.d;
+      touch(ctx, s.queue.length ? "kies" : "klaar");
+      await send(ctx, 8);
     },
-    async retry(ctx) { touch(ctx, "open"); await send(ctx, 8); },
+    skip(ctx) { ctx.state.queue = ctx.state.queue.slice(1); touch(ctx, ctx.state.queue.length ? "kies" : "kast"); },
   },
   render(ctx) {
-    const s = ctx.state, W = ctx.width, H = ctx.height, big = ctx.fontScale, small = ctx.size === "small", side = ctx.size === "wide" || ctx.size === "large";
+    const s = ctx.state, W = ctx.width, H = ctx.height, big = ctx.fontScale, small = ctx.size === "small", side = !small && ctx.size !== "tall", bare = side && H < 150;
     const view = ctx.now >= s.until ? "kast" : s.view, n = s.queue.length, waiting = s.items.filter(i => !i.sent).length;
-    const room = small ? [W, H] : side ? [W * 0.42, H] : [W, H * 0.45], cw = Math.floor(Math.min(room[0] - 20, (room[1] - 18) * SHARE)), kast = cabinet(cw, Math.floor(cw / SHARE));
-    const fits = Math.abs(W / H - 498 / 720) < 0.03, PH = side || small ? H : H * 0.55;
-    const plate = (m, label, size, onClick, fill) => Box(m.clip(RoundedCornerShape(16)).background(fill).border(1.5, INK, RoundedCornerShape(16)).clickable(onClick).padding({ horizontal: 6 }), { contentAlignment: Alignment.Center }, say(label, size));
-    const round = (m, name, says, onClick) => Box(m.clip(CircleShape).background(SAND).clickable(onClick), { contentAlignment: Alignment.Center }, Icon(name, M.size(18), { tint: INK, bold: true, contentDescription: says }));
-    const pill = (text, extra) => Row(M.weight(1).background(SAND, RoundedCornerShape(10)).padding({ horizontal: 10, vertical: 6 }), middle, say(text, 13, INK, M.weight(1)), extra ? say(extra, 13) : null);
-    const wide = M.weight(1).fillMaxWidth(), high = M.weight(1).fillMaxHeight(), space = { horizontalArrangement: Arrangement.spacedBy(8) };
-    // After a paste the same places hold: another link, go on, and tie several together under one name.
-    const menu = () => {
-      const got = n > 0 && view === "meer", last = PH >= 150, away = round(M.size(36), "x", "Laatste link weg", action("skip", { last: true }));
-      const on = m => plate(m, W < 150 || !last ? "Verder" : "Verder met " + n, 15, action("show", { view: "kies" }), K.bar);
-      return Column(M.fillMaxSize().padding(last ? 12 : 8), { verticalArrangement: Arrangement.spacedBy(last ? 8 : 6) },
-        plate(M.weight(last ? 1.4 : 1).fillMaxWidth(), got ? "Nog een link" : "Plak", got ? 15 : PH < 130 ? 20 : 28, action("add"), got ? SAND : K.bar),
-        !got ? plate(wide, "Aan de slag", 15, action("show", { view: "open" }), SAND) : last ? on(wide) : Row(wide, space, on(high), away),
-        !last ? null : got ? Row(M.fillMaxWidth().height(36), space, n > 1 ? plate(high, (side ? W * 0.58 : W) < 160 ? "Groep" : "Groeperen", 15, action("add", { group: true }), SAND) : Spacer(high), away)
-          : small ? plate(M.height(36).fillMaxWidth(), "Sluit", 15, action("show", { view: "kast" }), SAND) : Spacer(M.height(36)));
-    };
-    // The keypad: with links in hand a key files them, else it opens the tab of that drawer.
+    const room = small ? [W, H] : side ? [W * 0.42, H] : [W, H * 0.42], cw = Math.floor(Math.min(room[0] - 20, (room[1] - 18) * SHARE)), kast = cabinet(cw, Math.floor(cw / SHARE));
+    const fits = Math.abs(W / H - 498 / 720) < 0.03, PW = side && !bare ? W * 0.58 : W, PH = side || small ? H : H * 0.58;
+    const wide = M.weight(1).fillMaxWidth(), high = M.weight(1).fillMaxHeight(), centre = { contentAlignment: Alignment.Center };
+    // The keypad: a key saves the shared link that waits, else it asks for the paste. The gold key opens the sheet.
     const pad = () => {
-      const filing = n > 0, url = s.queue[0] ?? "", cols = H >= 160 && W < 250 ? 3 : 5, lines = cols === 3 ? 4 : 2, flat = H < (cols === 3 ? 190 : 130), gap = flat ? 4 : 6;
-      const key = d => Box(high.clip(RoundedCornerShape(12)).background(SAND).border(1.5, INK, RoundedCornerShape(12)).clickable(filing ? action("file", { d }) : openUrl(tab(d))).semantics({ contentDescription: DRAWERS[d] }), { contentAlignment: Alignment.Center }, picture(d, Math.floor(Math.min(40, (H - (flat ? 28 : 74)) / lines - 10, (W - 44) / cols / (d === 9 ? 1.7 : 1.2)))));
-      const back = filing ? round(M.size(32), "x", s.group ? "Groep opheffen" : "Weg, " + site(url), action("skip")) : round(M.size(32), "caretLeft", "Terug", action("skip"));
-      const again = !filing && waiting ? round(M.size(32), "arrowClockwise", "Verstuur " + waiting + " wachtende links", action("retry")) : null, corner = c => Box(high, { contentAlignment: Alignment.Center }, c);
-      const count = filing && n > 1 ? (s.group ? " " + n : " +" + (n - 1)) : null, fit = (W - (cols === 5 ? 100 : 40) - (count ? 24 : 0)) / 7.6 / big;
-      const grid = cols === 3 ? [[0, 1, 2], [3, 4, 5], [6, 7, 8]].map(r => r.map(key)).concat([[corner(back), key(9), corner(again)]]) : [[0, 1, 2, 3, 4].map(key), [5, 6, 7, 8, 9].map(key)];
-      return Column(M.fillMaxSize().padding(flat ? 8 : 10), { verticalArrangement: Arrangement.spacedBy(gap) },
-        flat ? null : Row(M.fillMaxWidth().height(32), { ...middle, ...space }, pill(filing ? short(s.group || title(url), fit) : "Welke la?", count), cols === 5 ? again : null, cols === 5 ? back : null),
-        ...grid.map(r => Row(wide, { horizontalArrangement: Arrangement.spacedBy(gap) }, ...r)));
+      const url = s.queue[0], flat = PH < 190, gap = flat ? 4 : 6, cols = bare ? 6 : 3, lines = bare ? 2 : 4, words = !flat && PW >= 150;
+      const key = d => Box(high.clip(RoundedCornerShape(12)).background(SAND).border(1.5, INK, RoundedCornerShape(12)).clickable(n ? action("put", { d }) : action("add", { d })).semantics({ contentDescription: DRAWERS[d] }), centre, picture(d, Math.floor(Math.min(40, (PH - (flat ? 28 : 74)) / lines - 10, (PW - 44) / cols / (d === 9 ? 1.7 : 1.2)))));
+      const go = Box(M.weight(words ? 2 : 1).fillMaxHeight().clip(RoundedCornerShape(12)).background(K.bar).border(1.5, INK, RoundedCornerShape(12)).clickable(openUrl(START)), centre, words ? say("Aan de slag", 13) : Icon("spreadsheet", M.size(20), { tint: INK, bold: true, contentDescription: "Aan de slag" }));
+      const away = n || small ? Box(M.size(32).clip(CircleShape).background(SAND).clickable(action("skip")), centre, Icon("x", M.size(18), { tint: INK, bold: true, contentDescription: n ? "Weg, " + site(url) : "Sluit" })) : null;
+      const end = Box(high, centre, away), count = n > 1 ? "+" + (n - 1) : null;
+      const top = Row(M.fillMaxWidth().height(32), { ...middle, horizontalArrangement: Arrangement.spacedBy(8) },
+        Row(M.weight(1).background(SAND, RoundedCornerShape(10)).padding({ horizontal: 10, vertical: 6 }), middle, say(n ? short(title(url), (PW - (away ? 80 : 40) - (count ? 24 : 0)) / 7.6 / big) : "Welke la?", 13, INK, M.weight(1), { autoSize: TextAutoSize.StepBased({ minFontSize: 9, maxFontSize: PW < 150 ? 11 : 13 }) }), count ? say(count, 13) : null), away);
+      const rows = bare ? [[0, 1, 2, 3, 4].map(key).concat([go]), [5, 6, 7, 8, 9].map(key).concat([end])]
+        : [[0, 1, 2], [3, 4, 5], [6, 7, 8]].map(r => r.map(key)).concat([words ? [key(9), go] : flat ? [key(9), go, end] : [key(9), go, Spacer(high)]]);
+      return Column(M.fillMaxSize().padding(flat ? 8 : 10), { verticalArrangement: Arrangement.spacedBy(gap) }, flat ? null : top, ...rows.map(r => Row(wide, { horizontalArrangement: Arrangement.spacedBy(gap) }, ...r)));
     };
-    const note = n ? n + (n > 1 ? " links" : " link") : waiting ? waiting + " wacht" : null;
-    const door = m => Box(m.clickable(action("show", { view: "menu" })).semantics({ contentDescription: "Archiefkast openen" }), { contentAlignment: Alignment.Center }, kast,
-      note ? Box(M.align(Alignment.BottomCenter).padding({ bottom: 10 }).background(SAND, CircleShape).padding({ horizontal: 10, vertical: 4 }), say(note, 13)) : null);
-    const body = (n && view === "kies") || (!n && view === "open") ? pad()
-      : small ? (view === "kast" ? door(M.fillMaxSize()) : menu())
-      : side ? Row(M.fillMaxSize(), door(M.width(room[0]).fillMaxHeight()), Box(M.weight(1).fillMaxHeight(), menu())) : Column(M.fillMaxSize(), door(M.fillMaxWidth().height(room[1])), Box(wide, menu()));
+    const note = waiting ? waiting + " wacht" : n ? n + (n > 1 ? " links" : " link") : null, done = !note && view === "klaar" && s.last != null;
+    const door = m => Box(small ? m.clickable(action("show")).semantics({ contentDescription: "Archiefkast openen" }) : m, centre, kast,
+      note || done ? Row(M.align(Alignment.BottomCenter).padding({ bottom: 10 }).background(SAND, CircleShape).padding({ horizontal: 10, vertical: 4 }).semantics({ contentDescription: note ?? "Bewaard in " + DRAWERS[s.last] }), { ...middle, horizontalArrangement: Arrangement.spacedBy(6) },
+        ...(note ? [say(note, 13)] : [Icon("check", M.size(16), { tint: INK, bold: true }), picture(s.last, 20)])) : null);
+    const body = small ? (view === "kies" ? pad() : door(M.fillMaxSize())) : bare ? pad()
+      : side ? Row(M.fillMaxSize(), door(M.width(room[0]).fillMaxHeight()), Box(high, pad())) : Column(M.fillMaxSize(), door(M.fillMaxWidth().height(room[1])), Box(wide, pad()));
     return Surface({ color: "#3F5A22", contentColor: INK }, Box(M.fillMaxSize(), Image(PHOTO, M.matchParentSize(), { contentScale: fits ? ContentScale.FillBounds : ContentScale.Crop }), body));
   },
+  leftOut: { wide: ["show"], tall: ["show"], large: ["show"] },   // there the keypad always stands beside the cabinet
 };
