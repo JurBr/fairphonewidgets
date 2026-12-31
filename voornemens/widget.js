@@ -1,5 +1,6 @@
 // Vier kleine zandklokken voor de goede voornemens van 2027, op de eigen achtergrond.
 // Gouden wijzer: hoe ver je bent. Witte wijzer: waar je vandaag zou moeten zijn. Een rondje is het hele doel.
+// Bij werk is de grote gouden wijzer het gemiddelde cijfer en de kleine witte het streefcijfer, op een schaal van 5 tot 10, zodat kleine verschillen te zien zijn.
 const M = Modifier, YEAR = 2027, LIMIT = 180;          // een vergeten muziektimer stopt vanzelf na 180 minuten
 const K = { rim: "#E9CDB4", bar: "#F0CF8C", under: "#3A2A12", grip: "#F3D595" };
 const WORK_GOAL = null;                                // het streefcijfer voor werk, 1 tot 10
@@ -27,6 +28,7 @@ const wood = (W, H) => {
 };
 // The share of the year that is done at the end of today.
 const pace = now => { const t = new Date(now); return Math.min(1, Math.max(0, (Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.UTC(YEAR, 0, 1)) / 864e5 + 1) / 365); };
+const mark = n => Math.min(1, Math.max(0, (n - 5) / 5));     // een cijfer op de schaal van 5 tot 10
 const running = (s, now) => s.start != null && now - s.start < LIMIT * 60e3;
 const played = (s, now) => s.start == null ? 0 : Math.min(LIMIT, Math.max(0, Math.round((now - s.start) / 60e3)));
 const amount = (s, i, now) => i === 1 ? s.min + played(s, now) : s[GOALS[i].key];
@@ -49,8 +51,8 @@ const dial = (i, share, white, live, size) => Canvas(M.size(size, size), { viewp
     const body = Path(BODY);
     d.drawPath({ path: body, color: Color(K.under).copy({ alpha: 0.42 }) });
     both(Path(TICKS), 9, K.grip, 5);
-    if (white != null) both(hand(white, 57), 15, "#FFFFFF", 8);
-    if (share != null) both(hand(Math.min(1, share), 42), 21, K.bar, 13);
+    const aim = r => white != null && both(hand(white, r), 15, "#FFFFFF", 8), gold = r => share != null && both(hand(Math.min(1, share), r), 21, K.bar, 13);
+    if (i === 3) { gold(54); aim(34); } else { aim(57); gold(42); }
     d.drawCircle({ color: K.under, radius: 6, center: Offset(PIN[0], PIN[1]) });
     both(body, 22, K.rim, 14);
     d.drawCircle({ color: K.under, radius: 37, center: Offset(70, -70) });
@@ -61,19 +63,19 @@ const dial = (i, share, white, live, size) => Canvas(M.size(size, size), { viewp
 
 const goal = (ctx, i, w, h) => {
   const s = ctx.state, g = GOALS[i], now = ctx.now, work = i === 3, live = i === 1 && running(s, now), value = amount(s, i, now), day = pace(now);
-  const white = work ? (WORK_GOAL == null ? null : WORK_GOAL / 10) : day, empty = value == null, done = !work && value >= g.goal;
+  const white = work ? (WORK_GOAL == null ? null : mark(WORK_GOAL)) : day, empty = value == null, done = !work && value >= g.goal;
   const lines = h < 128 || w < 76 ? 1 : h < 170 ? 2 : w < 120 ? 3 : 4, plate = [0, 22, 38, 56, 76][lines], foot = Math.max(32, plate + 4), size = Math.floor(Math.min(w, h - foot));
-  const text = empty ? g.name : show(value, work || (i === 0 && value < 100) ? 1 : 0) + (g.unit && w >= 80 ? " " + g.unit : "");
+  const text = empty ? g.name : show(value, work ? 2 : i === 0 && value < 100 ? 1 : 0) + (g.unit && w >= 80 ? " " + g.unit : "");
   const gap = work ? 0 : Math.round(value - g.goal * day);
   const status = work ? (empty ? "nog leeg" : WORK_GOAL == null ? "gemiddeld" : "doel " + show(WORK_GOAL, 1)) : done ? "Gehaald!" : day === 0 ? "van " + show(g.goal) : Math.abs(gap) < 1 ? "Op schema" : w < 100 ? (gap > 0 ? "+" : "\u2212") + show(Math.abs(gap)) : show(Math.abs(gap)) + (gap > 0 ? " voor" : " achter");
   // Wat er per week nog nodig is om het doel te halen.
-  const weeks = Math.max(1, (1 - day) * 365 / 7), need = work ? "schaal 1 tot 10" : done ? "doel " + show(g.goal) : "nog " + show(Math.ceil((g.goal - value) / weeks)) + " per week";
+  const weeks = Math.max(1, (1 - day) * 365 / 7), need = work ? "schaal 5 tot 10" : done ? "doel " + show(g.goal) : "nog " + show(Math.ceil((g.goal - value) / weeks)) + " per week";
   const say = (words, weight, px = 12) => Text(words, { fontSize: px, lineHeight: px + 3, color: K.under, fontWeight: weight, letterSpacing: 0, maxLines: 1, textAlign: TextAlign.Center, fontFeatureSettings: "tnum" });
   const main = live ? Chronometer({ base: s.start, fontSize: 12, color: K.under, fontWeight: FontWeight.Bold }) : say(text, empty || (work && ctx.size === "small") ? FontWeight.Normal : FontWeight.Bold, lines === 4 ? 17 : w >= 80 ? 12 : 13);
   const box = Column(M.height(plate).widthIn({ min: Math.min(w, 44), max: w }).background(live || done ? K.bar : K.rim, PLATE).border(1.3, K.under, PLATE).padding({ horizontal: w < 76 ? 5 : 8 }),
     { verticalArrangement: Arrangement.Center, horizontalAlignment: Alignment.CenterHorizontally }, lines > 2 && !empty ? say(g.name, FontWeight.SemiBold) : null, main, lines > 1 ? say(live ? "bezig" : status, FontWeight.Medium, 11) : null, lines === 4 ? say(need, FontWeight.Medium, 11) : null);
   const says = `${g.name}, ${empty ? "zonder cijfer" : `${text}, ${status}`}`, centre = { contentAlignment: Alignment.Center };
-  const typed = action("typ", { i }), face = dial(i, empty ? null : value / g.goal, white, live, size);
+  const typed = action("typ", { i }), face = dial(i, empty ? null : work ? mark(value) : value / g.goal, white, live, size);
   // Fietsen en werk: overal tikken is typen. Muziek en app: de klok telt, het bordje eronder verbetert.
   if (i === 0 || work) return Column(M.size(w, size + foot).clickable(typed).semantics({ contentDescription: says + ", invoeren" }), { horizontalAlignment: Alignment.CenterHorizontally }, face, Box(M.size(w, foot), centre, box));
   const tap = i === 1 ? (live ? "Stop de muziektimer, die loopt" : "Start de muziektimer, nu " + text) : "Eén download erbij, nu " + text;
@@ -100,7 +102,7 @@ widget = {
     },
     typ(ctx, a) {
       const s = ctx.state, i = a.i ?? 0, g = GOALS[i], { sign, n } = read(a.text, i);
-      if (i === 3) { if (n < 1 || n > 10 || sign === "-") throw new Error("Typ een cijfer van 1 tot 10"); s.work = round(n); return; }
+      if (i === 3) { if (n < 1 || n > 10 || sign === "-") throw new Error("Typ een cijfer van 1 tot 10"); s.work = n; return; }
       const next = sign === "=" ? n : s[g.key] + (sign === "-" ? -n : n);
       s[g.key] = Math.min(999999, Math.max(0, i === 0 ? round(next) : Math.round(next)));
     },
