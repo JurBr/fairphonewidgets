@@ -137,9 +137,9 @@ widget = {
       const key = d => Box(high.clip(RoundedCornerShape(12)).background(SAND).border(1.5, INK, RoundedCornerShape(12)).clickable(n ? action("put", { d }) : action("add", { d })).semantics({ contentDescription: DRAWERS[d] }), centre, picture(d, Math.floor(Math.min(40, (PH - (flat ? 28 : 74)) / lines - 10, (PW - 44) / cols / (d === 9 ? 1.7 : 1.2)))));
       const go = Box(M.weight(words ? 2 : 1).fillMaxHeight().clip(RoundedCornerShape(12)).background(K.bar).border(1.5, INK, RoundedCornerShape(12)).clickable(openUrl(START)), centre, words ? say("Aan de slag", 13) : Icon("spreadsheet", M.size(20), { tint: INK, bold: true, contentDescription: "Aan de slag" }));
       const away = n || small ? Box(M.size(32).clip(CircleShape).background(SAND).clickable(action("skip")), centre, Icon("x", M.size(18), { tint: INK, bold: true, contentDescription: n ? "Weg, " + site(url) : "Sluit" })) : null;
-      const end = Box(high, centre, away), count = n > 1 ? "+" + (n - 1) : null;
+      const end = Box(high, centre, away), count = n > 1 && PW >= 150 ? "+" + (n - 1) : null;
       const top = Row(M.fillMaxWidth().height(32), { ...middle, horizontalArrangement: Arrangement.spacedBy(8) },
-        Row(M.weight(1).background(SAND, RoundedCornerShape(10)).padding({ horizontal: 10, vertical: 6 }), middle, say(n ? short(title(url), (PW - (away ? 80 : 40) - (count ? 24 : 0)) / 7.6 / big) : "Welke la?", 13, INK, M.weight(1), { autoSize: TextAutoSize.StepBased({ minFontSize: 9, maxFontSize: PW < 150 ? 11 : 13 }) }), count ? say(count, 13) : null), away);
+        Row(M.weight(1).background(SAND, RoundedCornerShape(10)).padding({ horizontal: PW < 150 ? 5 : 10, vertical: 6 }), middle, say(n ? short(title(url), (PW - (away ? 80 : 40) - (count ? 24 : 0)) / 7.6 / big) : "Welke la?", PW < 150 ? 11 : 13, INK, M.weight(1)), count ? say(count, 13) : null), away);
       const rows = bare ? [[0, 1, 2, 3, 4].map(key).concat([go]), [5, 6, 7, 8, 9].map(key).concat([end])]
         : [[0, 1, 2], [3, 4, 5], [6, 7, 8]].map(r => r.map(key)).concat([words ? [key(9), go] : flat ? [key(9), go, end] : [key(9), go, Spacer(high)]]);
       return Column(M.fillMaxSize().padding(flat ? 8 : 10), { verticalArrangement: Arrangement.spacedBy(gap) }, flat ? null : top, ...rows.map(r => Row(wide, { horizontalArrangement: Arrangement.spacedBy(gap) }, ...r)));
